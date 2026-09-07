@@ -124,6 +124,7 @@ if(ENABLE_CUDA)
         )
     endif()
 
+
 	target_link_libraries(gpt2cuda PUBLIC CUDA::cudart PUBLIC fmt::fmt PUBLIC nvtx3-cpp)
 
 	target_compile_options(gpt2cuda PRIVATE
@@ -252,3 +253,11 @@ else()
 	message(STATUS "Testing is disabled. Skipping tests...")
 endif()
 
+
+
+if(ENABLE_CUDA_BENCH)
+	message(STATUS "Benchmark is enabled. Adding tests")
+	add_subdirectory(benchmarks)
+else()
+	message(STATUS "Benchmark is disabled. Skipping tests...")
+endif()

@@ -43,7 +43,7 @@ endif()
 
 add_executable(gpt2test EXCLUDE_FROM_ALL ${TEST_GPT2_SRC})
 
-include_directories(../gpt2/)
+# include_directories(../gpt2/)
 
 target_link_libraries(
 	gpt2test
@@ -52,6 +52,13 @@ target_link_libraries(
 	PRIVATE Eigen3::Eigen
 	PRIVATE CLI11::CLI11
 )
+
+target_include_directories(
+	gpt2test
+	PRIVATE
+	../gpt2/
+)
+
 
 if(ENABLE_CUDA)
 	add_executable(gpt2cudatest EXCLUDE_FROM_ALL ${TEST_GPT2_CUDA_SRC})
@@ -63,6 +70,7 @@ if(ENABLE_CUDA)
 		PRIVATE Eigen3::Eigen
 		PRIVATE CLI11::CLI11
 	)
+	target_link_directories(gpt2cudatest PRIVATE ../gpt2/)
 
 endif()
 
