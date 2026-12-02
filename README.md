@@ -82,7 +82,7 @@ make -j gpt2cudatest
 
 ```bash
 cd build
-cmake -DENABLE_CUDA=ON -DENABLE_BENCH=ON ..
+cmake -DENABLE_CUDA=ON -DENABLE_CUDA_BENCH=ON ..
 make -j benchcuda
 # run benchmarks
 ./benchmarks/benchcuda
