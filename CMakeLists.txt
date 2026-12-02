@@ -256,7 +256,7 @@ endif()
 
 
 if(ENABLE_CUDA_BENCH)
-	message(STATUS "Benchmark is enabled. Adding tests")
+	message(STATUS "Benchmark is enabled. Adding benchmarks")
 	add_subdirectory(benchmarks)
 else()
 	message(STATUS "Benchmark is disabled. Skipping tests...")
