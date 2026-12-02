@@ -1,4 +1,6 @@
 #include "attention.h"
+#include "global.h"
+#include <Eigen/Core>
 #include <cassert>
 #include <cstddef>
 
@@ -50,7 +52,9 @@ Attention::THc Attention::CausalScaledDotAttention(int b, int h, const Matf &qq,
 }
 
 
-#include <fstream>
+
+// #include <fstream>
+// std::ofstream cpu_log{"attention_log.txt",std::ios::out | std::ios::trunc};
 void Attention::CausalScaledDotAttentionBackward(VecBT3C &d_inputs, const VecBTC &d_outputs, int b, int h, const Matf &qq, const Matf &kk, const Matf &vv) {
 	size_t seq_len = vv.rows();
 	size_t head_channels = vv.cols();
@@ -68,58 +72,39 @@ void Attention::CausalScaledDotAttentionBackward(VecBT3C &d_inputs, const VecBTC
 	Ref<Matf> d_vv = d_inputs[b].block(0, 2 * channels, seq_len, channels).block(0, h * head_channels, seq_len, head_channels);
 
 	const Matf &att_bh = att[b][h];
+	const Matf &pre_att_bh = pre_att[b][h];
 
-	// before
-
-	// Matf d_att = Matf::Zero(seq_len, seq_len);
-	// Matf d_pre_att = Matf::Zero(seq_len, seq_len);
-	//
-	// for (int t = 0; t < seq_len; ++t) {
-	// 	for (int t1 = 0; t1 <= t; ++t1) {
-	// 		d_vv.row(t1) += att_bh(t, t1) * d_output.row(t);
-	// 		d_att(t, t1) += d_output.row(t).dot(vv.row(t1));
-	// 	}
-	//
-	// 	for (int t1 = 0; t1 <= t; ++t1) {
-	// 		for (int t2 = 0; t2 <= t; ++t2) {
-	// 			float local_derivative = ((t2 == t1 ? 1.0 : 0.0f) - att_bh(t, t2)) * att_bh(t, t1);
-	// 			d_pre_att(t, t2) += local_derivative * d_att(t, t1);
-	// 		}
-	// 	}
-	//
-	// 	for (int t1 = 0; t1 <= t; ++t1) {
-	// 		float factor = scale * d_pre_att(t, t1);
-	// 		d_qq.row(t) += factor * kk.row(t1);
-	// 		d_kk.row(t1) += factor * qq.row(t);
-	// 	}
-	//
-	// }
-
-	//optim
+	//optim1
 
 	Matf d_att = Matf(seq_len, seq_len);
 
-	d_att.triangularView<Eigen::Lower>() = d_output * vv.transpose();
+	d_att = d_output * vv.transpose();
 
-	Matf d_pre_att = Matf::Zero(seq_len, seq_len);
+	// cpu_log << "d_att:" << std::endl;
+	// cpu_log << d_att << std::endl;
 
-	for (int t = 0; t < seq_len; ++t) {
-		for (int t1 = 0; t1 <= t; ++t1) {
-			for (int t2 = 0; t2 <= t; ++t2) {
-				float local_derivative = ((t2 == t1 ? 1.0 : 0.0f) - att_bh(t, t2)) * att_bh(t, t1);
-				d_pre_att(t, t2) += local_derivative * d_att(t, t1);
-			}
-		}
-	}
+
+	// cpu_log << "att_bh:" << std::endl;
+	// cpu_log << att_bh << std::endl;
+
+	Vecf s = d_att.cwiseProduct(att_bh).rowwise().sum();
+
+	// cpu_log << "s" << std::endl;
+	// cpu_log << s << std::endl;
+
+
+	// d_pre(t,t2) = att(t,t2) · (d_att(t,t2) − s_t)
+	Matf d_pre_att = d_att;
+	d_pre_att.colwise() -= s;                 // 第 t 行整体减 s_t
+	d_pre_att.array() *= att_bh.array();      // 逐元素乘 att(t,t2)
 
 	d_vv = att_bh.triangularView<Eigen::Lower>().transpose() * d_output;
 
-	d_kk = d_pre_att.triangularView<Eigen::Lower>().transpose() * qq * scale;
-
 	d_qq = d_pre_att.triangularView<Eigen::Lower>() * kk * scale;
 
+	d_kk = d_pre_att.triangularView<Eigen::Lower>().transpose() * qq *scale ;
 
-	// std::ofstream cpu_log{"attention_log.txt",std::ios::out | std::ios::trunc};
+
 	// cpu_log << "----d_att-----" << std::endl;
 	// cpu_log << d_att << std::endl;
 	// cpu_log << "----d_preatt-----" << std::endl;
@@ -130,6 +115,7 @@ void Attention::CausalScaledDotAttentionBackward(VecBT3C &d_inputs, const VecBTC
 	// cpu_log << d_kk << std::endl;
 	// cpu_log << "----d_vv-----" << std::endl;
 	// cpu_log << d_vv << std::endl;
+
 }
 
 

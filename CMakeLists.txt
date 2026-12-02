@@ -255,6 +255,7 @@ endif()
 
 
 
+option(ENABLE_CUDA_BENCH "Build the benchmarks (require googlebenchmark)" OFF)
 if(ENABLE_CUDA_BENCH)
 	message(STATUS "Benchmark is enabled. Adding benchmarks")
 	add_subdirectory(benchmarks)

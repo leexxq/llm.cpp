@@ -76,6 +76,9 @@ TEST_F(TestAttention, backward1) {
 	VecBTC res = attention.Backward(d_outputs, inputs);
 
 	for (int b = 0; b < 2; ++b) {
-		EXPECT_TRUE(res[b].isApprox(resexp[b], 0.001f));
+		EXPECT_TRUE(res[b].isApprox(resexp[b], 0.001f))
+			<<"\n"<<res[b]
+			<<"\n"<<resexp[b]
+			<< std::endl;
 	}
 }
