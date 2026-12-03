@@ -394,52 +394,111 @@ void BatchMatmulBackward(float * d_inputs_d, float* d_weight_d, float* d_bias_d,
             ElementComputeEpilogue,
             cutlass::epilogue::thread::ScaleType::NoBetaScaling>;
 
+        // d_weight = sum_b ( X_b^T @ dY_b )
+        //
+        // 累加语义来自 NoBetaScaling 的 epilogue:D = alpha*Acc + C,而这里的 C 就是 D。
+        // 千万别用 batch_count = B 配 stride_D = 0 让多个 batch 并发写同一块,那是非原子
+        // 读改写,是否丢更新取决于 CTA 是否同时驻留(与形状相关),结果既错又不确定。
+        //
+        // 布局:A 跟模板参数走(LayoutTranspose<LayoutInput>),B 恒为 LayoutDOutput
+        // (上面第 328 行硬编码 RowMajor),C/D 为 LayoutDWeight(跟 LayoutWeight 走)。
+        //
+        // 只有 LayoutInput == RowMajor 时,整个 batch 的 inputs 才是连续的,可以拼成一个
+        // (C, B*T) 的 column-major,此时用一次普通 GEMM(K = B*T)最快;
+        // 其它布局下各 batch 在内存里交错,拼不出来,只能退回逐 batch launch。
+        auto C_m = cutlass::make_TensorRef(d_weight_d, LayoutDWeight::packed({C, Oc}));
 
-        using GemmATB = cutlass::gemm::device::GemmBatched<
-            ElementInputA, typename  cutlass::layout::LayoutTranspose<LayoutInput>::type,
-            ElementInputB, LayoutDOutput,
-            ElementOutput, LayoutDWeight,
-            ElementAccumulator,OptClass,cutlass::arch::Sm80,
-            ThreadblockShape,
-            WarpShape,
-            InstructionShape,
-            EpilogueOutputOp,
-            BatchThreadblockSwizzle,
-            Stages::value,
-            AlignmentA::value,
-            AlignmentB::value
-        >;
+        if constexpr (std::is_same<LayoutInput, cutlass::layout::RowMajor>::value) {
+            // —— 快路径:整个 batch 一次 GEMM ——
+            using GemmDW = cutlass::gemm::device::Gemm<
+                ElementInputA, cutlass::layout::ColumnMajor,
+                ElementInputB, cutlass::layout::RowMajor,
+                ElementOutput, LayoutDWeight,
+                ElementAccumulator, OptClass, cutlass::arch::Sm80,
+                ThreadblockShape,
+                WarpShape,
+                InstructionShape,
+                EpilogueOutputOp,
+                ThreadblockSwizzle,
+                Stages::value,
+                AlignmentA::value,
+                AlignmentB::value
+            >;
 
-        GemmATB gemm;
+            GemmDW gemm;
 
-        cutlass::gemm::GemmCoord problem_size(C, Oc, T);
+            const int kReducedT = B * T; // K 是整个 batch 的行数,不再是单 batch 的 T
+            cutlass::gemm::GemmCoord problem_size(C, Oc, kReducedT);
 
+            auto A_m = cutlass::make_TensorRef(inputs_d,    cutlass::layout::ColumnMajor::packed({C, kReducedT}));
+            auto B_m = cutlass::make_TensorRef(d_outputs_d, cutlass::layout::RowMajor::packed({kReducedT, Oc}));
 
-        
-        //d_weight= sum( input's transpose @ d_output )
+            typename GemmDW::Arguments argument{
+                problem_size,
+                A_m,
+                B_m,
+                C_m,
+                C_m,
+                {1}
+            };
 
-        auto A_m = cutlass::make_TensorRef(inputs_d ,cutlass::layout::LayoutTranspose<LayoutInput>::type::packed({C,T}));
-        auto B_m = cutlass::make_TensorRef(d_outputs_d,LayoutDOutput::packed({T,Oc}));
-        auto C_m = cutlass::make_TensorRef(d_weight_d,LayoutDWeight::packed({C,Oc}));
+            auto status = gemm(argument,nullptr,stream);
 
-        typename GemmATB::Arguments argument{
-            problem_size,
-            A_m,
-            T*C,
-            B_m,
-            T*Oc,
-            C_m,
-            0,
-            C_m,
-            0,
-            {1},
-            B
-        };
-        auto status = gemm(argument,nullptr,stream);
+            if(status != cutlass::Status::kSuccess){
+                std::cerr << cutlass::cutlassGetStatusString(status) << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        } else {
+            // —— 通用回退:一次 launch 只算一个 batch ——
+            // batch_count = 1,同一 kernel 内每个输出 tile 只被一个 CTA 写;
+            // launch 之间有 stream 顺序,所以 D = Acc + C 的累加是安全的。
+            using GemmDWPerBatch = cutlass::gemm::device::GemmBatched<
+                ElementInputA, typename cutlass::layout::LayoutTranspose<LayoutInput>::type,
+                ElementInputB, LayoutDOutput,
+                ElementOutput, LayoutDWeight,
+                ElementAccumulator, OptClass, cutlass::arch::Sm80,
+                ThreadblockShape,
+                WarpShape,
+                InstructionShape,
+                EpilogueOutputOp,
+                BatchThreadblockSwizzle,
+                Stages::value,
+                AlignmentA::value,
+                AlignmentB::value
+            >;
 
-        if(status != cutlass::Status::kSuccess){
-            std::cerr << cutlass::cutlassGetStatusString(status) << std::endl;
-            exit(EXIT_FAILURE);
+            GemmDWPerBatch gemm;
+            cutlass::gemm::GemmCoord problem_size(C, Oc, T);
+
+            for (int b = 0; b < B; ++b) {
+                auto A_m = cutlass::make_TensorRef(
+                    inputs_d + static_cast<size_t>(b) * T * C,
+                    cutlass::layout::LayoutTranspose<LayoutInput>::type::packed({C,T}));
+                auto B_m = cutlass::make_TensorRef(
+                    d_outputs_d + static_cast<size_t>(b) * T * Oc,
+                    LayoutDOutput::packed({T,Oc}));
+
+                typename GemmDWPerBatch::Arguments argument{
+                    problem_size,
+                    A_m,
+                    0,   // stride_A: batch_count = 1
+                    B_m,
+                    0,   // stride_B
+                    C_m,
+                    0,   // stride_C
+                    C_m,
+                    0,   // stride_D
+                    {1},
+                    1    // batch_count
+                };
+
+                auto status = gemm(argument,nullptr,stream);
+
+                if(status != cutlass::Status::kSuccess){
+                    std::cerr << cutlass::cutlassGetStatusString(status) << std::endl;
+                    exit(EXIT_FAILURE);
+                }
+            }
         }
     }
 
