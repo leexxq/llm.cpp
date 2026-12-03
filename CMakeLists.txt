@@ -255,10 +255,10 @@ endif()
 
 
 
-option(ENABLE_CUDA_BENCH "Build the benchmarks (require googlebenchmark)" OFF)
+option(ENABLE_CUDA_BENCH "Build the CUDA benchmarks (require Google Benchmark)" OFF)
 if(ENABLE_CUDA_BENCH)
 	message(STATUS "Benchmark is enabled. Adding benchmarks")
 	add_subdirectory(benchmarks)
 else()
-	message(STATUS "Benchmark is disabled. Skipping tests...")
+	message(STATUS "Benchmark is disabled. Skipping benchmarks...")
 endif()

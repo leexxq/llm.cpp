@@ -15,8 +15,17 @@ if(ENABLE_CUDA)
     # Make the library available
     FetchContent_MakeAvailable(googlebenchmark)
 
-    aux_source_directory(flash_attn BENCH_CUDA_SOURCES)
-    
+    # One directory per operator; *.py files in there are references, not sources.
+    aux_source_directory(flash_attn BENCH_FLASH_ATTN_SOURCES)
+    aux_source_directory(matmul BENCH_MATMUL_SOURCES)
+    aux_source_directory(layernorm BENCH_LAYERNORM_SOURCES)
+
+    set(
+        BENCH_CUDA_SOURCES
+        ${BENCH_FLASH_ATTN_SOURCES}
+        ${BENCH_MATMUL_SOURCES}
+        ${BENCH_LAYERNORM_SOURCES}
+    )
 
     add_executable(
         benchcuda
@@ -39,7 +48,7 @@ if(ENABLE_CUDA)
     )
 
     message(STATUS "========== BENCH_CUDA_SRC ==========")
-    foreach(file ${BENCH_FLASH_ATTN_SOURCES})
+    foreach(file ${BENCH_CUDA_SOURCES})
     message(STATUS "  ${file}")
     endforeach()
     message(STATUS "==================================")
