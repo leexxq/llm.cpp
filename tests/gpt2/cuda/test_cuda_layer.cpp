@@ -168,7 +168,7 @@ using MatiRow = Eigen::Matrix<int,Eigen::Dynamic,Eigen::Dynamic,Eigen::RowMajor>
 TEST(CudaLayer, backward1){
 
 	constexpr int B = 2;
-	constexpr int T = 64;
+	constexpr int T = 128;
 	constexpr int C = 768; 
 	constexpr int Vp = 50304; 
 	constexpr int NH = 12; 

@@ -424,7 +424,7 @@ TEST(CudaAttention,flash_attention_casual_f32_forward2){
 // min attention backward example
 TEST(CudaAttention,flash_attention_f32_backward1){
 	constexpr size_t B = 1;
-	constexpr size_t T = 64;
+	constexpr size_t T = 128;
     constexpr size_t NH = 1 ;
     constexpr size_t Hc = 32 ;
     constexpr size_t C = Hc * NH;
