@@ -16,7 +16,7 @@
 
 ```bash
 # Download train datasets
-# For Chinese users, this might require a bit of magic.
+# For Chinese users, this might require a bit of magic (see "Proxy" below).
 bash ./download_data_pack.sh
 
 # Build
@@ -24,6 +24,15 @@ mkdir build && cd build
 cmake -DCMAKE_BUILD_TYPE=Release ..
 make -j
 ./traingpt2
+```
+
+### Proxy (optional)
+
+`download_data_pack.sh` accepts a proxy for every network request it makes. If you only have a local proxy, pass its port and the rest is filled in for you:
+
+```bash
+bash ./download_data_pack.sh -p 7890                 # shorthand for http://127.0.0.1:7890
+bash ./download_data_pack.sh --proxy http://127.0.0.1:7890
 ```
 
 
