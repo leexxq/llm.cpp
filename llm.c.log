@@ -1,0 +1,86 @@
+./train_gpt2
+
+[GPT-2]
+max_seq_len: 1024
+vocab_size: 50257
+padded_vocab_size: 50304
+num_layers: 12
+num_heads: 12
+channels: 768
+num_parameters: 124475904
+train dataset num_batches: 1192
+val dataset num_batches: 128
+num_activations: 73347840
+val loss 5.325528
+step 0: train loss 4.677779 (took 2504.474000 ms)
+step 1: train loss 5.191576 (took 2116.721000 ms)
+step 2: train loss 4.438684 (took 1755.429000 ms)
+step 3: train loss 4.138462 (took 2040.263000 ms)
+step 4: train loss 4.144221 (took 1857.884000 ms)
+step 5: train loss 3.834725 (took 1813.275000 ms)
+step 6: train loss 4.298068 (took 1765.814000 ms)
+step 7: train loss 4.280762 (took 1766.593000 ms)
+step 8: train loss 4.249766 (took 1762.340000 ms)
+step 9: train loss 4.391579 (took 1777.128000 ms)
+val loss 4.416557
+step 10: train loss 3.912702 (took 1791.368000 ms)
+step 11: train loss 3.737770 (took 1793.792000 ms)
+step 12: train loss 3.840935 (took 1809.096000 ms)
+step 13: train loss 4.367986 (took 1806.512000 ms)
+step 14: train loss 4.130467 (took 1812.265000 ms)
+step 15: train loss 4.012529 (took 1826.460000 ms)
+step 16: train loss 3.796039 (took 1817.822000 ms)
+step 17: train loss 4.355828 (took 1820.093000 ms)
+step 18: train loss 3.766869 (took 1820.340000 ms)
+step 19: train loss 4.552039 (took 1810.924000 ms)
+val loss 4.329175
+generating:
+---
+
+I am pale and ill-smacking
+And just 'with the eyes;
+
+<|endoftext|>MONTAGUE:
+Fication
+Where we come, feast,
+With this, of these knew heads
+Is Salutito:
+
+<|endoftext|>MCIDIO:
+
+<|endoftext|>MONTAGUE:
+From whence we
+---
+step 20: train loss 4.527174 (took 1865.306000 ms)
+step 21: train loss 4.065667 (took 1843.190000 ms)
+step 22: train loss 3.965045 (took 1822.219000 ms)
+step 23: train loss 3.449342 (took 1794.439000 ms)
+step 24: train loss 4.490804 (took 1849.717000 ms)
+step 25: train loss 4.035295 (took 1858.758000 ms)
+step 26: train loss 3.445505 (took 1867.815000 ms)
+step 27: train loss 3.993807 (took 1877.963000 ms)
+step 28: train loss 4.199358 (took 1853.845000 ms)
+step 29: train loss 4.538150 (took 1861.811000 ms)
+val loss 4.300075
+step 30: train loss 4.306304 (took 1835.610000 ms)
+step 31: train loss 4.851176 (took 1895.464000 ms)
+step 32: train loss 4.577016 (took 1869.415000 ms)
+step 33: train loss 4.125100 (took 1861.417000 ms)
+step 34: train loss 4.330026 (took 1871.822000 ms)
+step 35: train loss 3.399296 (took 1920.029000 ms)
+step 36: train loss 3.661239 (took 1892.472000 ms)
+step 37: train loss 3.330476 (took 2106.204000 ms)
+step 38: train loss 3.567685 (took 2148.231000 ms)
+step 39: train loss 3.901743 (took 2208.139000 ms)
+val loss 4.291536
+generating:
+---
+Being barren savour, grant
+Everyone, every man and woman,
+Is heir to his life in unwritten words:
+The Salmon of the family
+How would gentlerish words indeed bring them
+Were men so much more the meanest of the heart,
+That a man feared all, but that
+---
+step 40: train loss 3.953056 (took 2313.260000 ms)
