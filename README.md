@@ -95,6 +95,28 @@ script that measures the identical workload with identical deterministic
 inputs, so the two sides can be compared and cross-checked. All shapes are the
 gpt2-124M training config: **B=4, T=512, C=768**.
 
+### How the numbers are measured
+
+Both sides report **GPU/kernel time**, not Python wall time:
+
+- C++ brackets only the kernel launches between two `cudaEvent`s
+  (`--benchmark_repetitions=3`, the tables use the minimum).
+- PyTorch is measured with CUPTI through `torch.profiler`, which removes the
+  ~20 us of Python/ATen dispatch per call. The scripts print both `wall` and
+  `gpu`; only `gpu` is quoted here. To see why that matters: one `F.linear` on a
+  1x1 tensor costs **22.1 us**, so on the small shapes the wall figure is
+  dominated by dispatch, not by the GPU.
+
+Two things are matched deliberately:
+
+- **dtype** — the matmul kernel runs on TF32 tensor cores, so torch is measured
+  with `torch.backends.cuda.matmul.allow_tf32 = True`. torch's FP32 column is
+  reference only.
+- **I/O contract** — the attention kernels take fp32 and return fp32, so the
+  torch counterpart must do the same casting instead of just being handed
+  low-precision tensors. For the backward this changes the answer by ~20%, so
+  that section lists both a *native dtype* and a *same contract* row.
+
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_CUDA=ON -DENABLE_CUDA_BENCH=ON
 cmake --build build --target benchcuda -j
@@ -112,9 +134,8 @@ python benchmarks/figures/make_figures.py                     # regenerate the p
 ```
 
 A **Release** build is required — a Debug build measures unoptimised code.
-Measured on an RTX 3080 (10 GB, sm_86, 68 SMs) with CUDA 12.4 and PyTorch 2.4.0.
-Absolute numbers move by ~20% with machine load, so the C++ column is the best
-of 3 repetitions and both sides were measured in the same session.
+Measured on an RTX 3080 (10 GB, sm_86, 68 SMs), CUDA 12.4, PyTorch 2.4.0.
+Absolute numbers move by ~10-20% with machine load.
 
 ### Matmul
 
@@ -123,103 +144,114 @@ of 3 repetitions and both sides were measured in the same session.
 Backward is `dX = dY @ W`, `dW = X^T @ dY`, `db = colsum(dY)`; `dW` is a single
 non-batched `(C, Oc, B*T)` GEMM over the whole batch.
 
-| shape (C -> Oc) | forward: kernel | torch TF32 | torch FP32 | backward: kernel | torch TF32 | torch FP32 |
-|---|---|---|---|---|---|---|
-| qkv 768 -> 2304     | **0.182 ms** | 0.421 ms | 0.585 ms | 0.458 ms | **0.388 ms** | 0.576 ms |
-| att_proj 768 -> 768 | **0.062 ms** | 0.140 ms | 0.204 ms | 0.274 ms | **0.201 ms** | 0.181 ms |
-| fch 768 -> 3072     | **0.205 ms** | 0.447 ms | 0.777 ms | 0.701 ms | **0.598 ms** | 0.738 ms |
-| fcproj 3072 -> 768  | **0.282 ms** | 0.442 ms | 0.739 ms | 0.628 ms | **0.507 ms** | 0.671 ms |
-| logits 768 -> 50304 | **4.140 ms** | 6.701 ms | 12.03 ms | 11.00 ms | **7.494 ms** | 9.794 ms |
+**Forward** (GPU ms):
+
+| shape (C -> Oc) | kernel | torch TF32 | torch FP32 | kernel vs TF32 |
+|---|---|---|---|---|
+| qkv 768 -> 2304     | **0.183** | 0.421 | 0.573 | 2.30x faster |
+| att_proj 768 -> 768 | **0.062** | 0.141 | 0.197 | 2.28x faster |
+| fch 768 -> 3072     | **0.204** | 0.440 | 0.765 | 2.16x faster |
+| fcproj 3072 -> 768  | **0.281** | 0.473 | 0.740 | 1.68x faster |
+| logits 768 -> 50304 | **3.990** | 6.648 | 11.86 | 1.67x faster |
+
+**Backward** (GPU ms, dX + dW + db):
+
+| shape (C -> Oc) | kernel | torch TF32 | torch FP32 | kernel vs TF32 |
+|---|---|---|---|---|
+| qkv 768 -> 2304     | 0.446 | **0.395** | 0.567 | 1.13x slower |
+| att_proj 768 -> 768 | 0.263 | **0.196** | 0.169 | 1.34x slower |
+| fch 768 -> 3072     | 0.680 | **0.589** | 0.715 | 1.15x slower |
+| fcproj 3072 -> 768  | 0.628 | **0.528** | 0.629 | 1.19x slower |
+| logits 768 -> 50304 | 10.50 | **7.438** | 9.677 | 1.41x slower |
+
+torch wins the backward because it fuses `dX`, `dW` and `db` into one call per
+step, while this implementation launches two GEMMs plus a column-sum kernel.
+(Curiosity worth knowing: for `att_proj` torch's *FP32* backward is faster than
+its TF32 one — cuBLAS picks a different kernel for that shape.)
 
 ![matmul forward/backward](benchmarks/figures/matmul.png)
-
-**Forward is 1.6-2.3x faster than torch TF32** (and 3x faster than torch FP32);
-**backward is 1.2-1.5x slower**, because torch fuses `dX`, `dW` and `db` into one
-cuBLAS call per step while this implementation launches two GEMMs and a separate
-column-sum kernel.
 
 ![matmul speedup](benchmarks/figures/matmul_speedup.png)
 
 ### LayerNorm
 
-`(B*T) x C = 2048 x 768`, `eps = 1e-5` (the kernel's `eplison`, which matches
-torch's default). Purely bandwidth bound, so GB/s is the meaningful metric.
+`(B*T) x C = 2048 x 768`, `eps = 1e-5` (the kernel's `eplison`, matching
+torch's default). Purely bandwidth bound, so GB/s is the meaningful metric:
 
-| pass | kernel | GB/s | torch | GB/s |
-|---|---|---|---|---|
-| forward  | 0.034 ms | 371 | **0.0285 ms** | 443 |
-| backward | 0.120 ms | 158 | **0.1142 ms** | 165 |
+| pass | kernel | GB/s | torch | GB/s | |
+|---|---|---|---|---|---|
+| forward  | 0.0330 ms | 382 | **0.0273 ms** | 462 | 1.21x slower |
+| backward | 0.1260 ms | 150 | **0.1066 ms** | 177 | 1.18x slower |
 
 ![layernorm](benchmarks/figures/layernorm.png)
 
 ### Flash attention
 
 Causal, B=4 H=12 S=512 D=64, T=512. Both directions keep **fp32 in/out**, but
-they use different tensor-core dtypes internally, so a fair comparison needs a
-different torch counterpart for each — this is the part that is easy to get
-wrong by just calling `F.scaled_dot_product_attention` on fp32:
+they use different tensor-core dtypes internally, so each direction needs its
+own torch counterpart:
 
 | direction | what the kernel does internally | fair torch counterpart |
 |---|---|---|
 | forward  | `S = QK^T` on **TF32** (`F32TF32TF32F32`, Q,K stay float in smem), `P@V` on **FP16** (`F32F16F16F32`, V cast to `half_t`) | fp32 -> **fp16** SDPA -> fp32 |
 | backward | all five GEMMs on **BF16** (`F32BF16BF16F32`, Q,K,V,P,dO staged as bf16) | fp32 -> **bf16** SDPA -> fp32 grads |
 
-The backward also reuses the forward's output `O` and `logsumexp` (flash-v2
-style, no recomputation from scratch), which is what SDPA's flash backward does
-too, so the two are comparable.
+Both use the flash-v2 style backward that reuses the saved `O` and `logsumexp`
+instead of recomputing them from scratch, and the kernel's extra `att_D`
+workspace is a small scratch buffer, so the scope matches.
 
-**Forward** (`flash_attn_h64.cpp`):
-
-| implementation | time |
-|---|---|
-| this kernel (fp32 io, tf32 + fp16 mma) | 0.166 ms |
-| torch fp32 io -> fp16 flash -> fp32 | 0.152 ms |
-| torch pure fp16 | 0.074 ms |
-
-**Backward** (`flash_attn_bwd_h64.cpp`, 4 GEMMs per (b,h), ~0.58 ms):
+**Forward** (GPU ms):
 
 | implementation | time |
 |---|---|
-| this kernel (bf16 mma) | 0.581 ms |
-| torch bf16 — same dtype as the kernel | **0.286 ms** |
-| torch fp16 — same dtype as the forward | 0.285 ms |
-| torch fp32 (math backend) | 1.544 ms |
+| this kernel (fp32 io, tf32 + fp16 mma) | 0.166 |
+| torch fp32 io -> fp16 flash -> fp32 | **0.164** |
+| torch pure fp16 — half the traffic, not the same contract | 0.075 |
+
+**Backward** (GPU ms):
+
+| implementation | time |
+|---|---|
+| this kernel (bf16 mma, fp32 io) | 0.535 |
+| torch bf16 + fp32 io — same contract | **0.342** |
+| torch bf16 native — half the traffic | 0.278 |
+| torch fp16 + fp32 io | 0.325 |
+| torch fp32 (math backend) | 1.510 |
+
+So on identical I/O the split is: forward at parity (0.166 vs 0.164),
+backward 1.57x behind. Two caveats when reading the backward number:
+
+- Moving to fp16/bf16 I/O would make this kernel look much better, but it does
+  not support that yet — it is fp32 in/out by design.
+- The backward starts one CTA per `(b, h)` = **48 CTAs on a 68-SM GPU**, and
+  each CTA walks the whole 512-token sequence. That under-utilisation, not the
+  dtype, is the main reason it trails torch; splitting along the sequence
+  dimension is the obvious next step.
 
 ![flash attention](benchmarks/figures/flash_attn.png)
 
-The backward trails torch's flash kernel by ~2x. The reason is visible in the
-launch config: it starts one CTA per `(b, h)` — 48 CTAs on a 68-SM GPU — so
-almost a third of the GPU idles and each CTA walks the whole 512-token sequence.
-The forward at least gets away with 0.166 ms because it only does two GEMMs.
-
-Numerical cross-check of the backward (max relative error over all elements,
-against SDPA): dQ 7.0e-3, dK 3.1e-3, dV 8.6e-3 vs an **fp32** reference, and
-8.0e-3 / 7.9e-3 / 1.3e-2 vs a **bf16** reference — i.e. the kernel sits at bf16
-precision, as configured. Consequence: the `sum_dQKV` counter printed by
-`benchcuda` differs from the sum of torch's bf16 gradients by ~5%. That is
-cancellation in the sum (gradients are zero-mean-ish), not an error; compare the
-elementwise figures, not the checksums, for this operator.
-
 ### Notes on reading these numbers
 
-1. **The matmul kernel runs on TF32.** `ElementInputA = float` plus
-   `OpClassTensorOp` and `InstructionShape<16,8,8>` make CUTLASS pick the TF32
+1. **The matmul kernel runs on TF32.** `ElementInputA = float` with
+   `OpClassTensorOp` and `InstructionShape<16,8,8>` make CUTLASS take the TF32
    tensor-core path (`gpt2/cuda/matmul.cu`), while torch defaults to true FP32.
-   `matmul_btc.py` measures both; the TF32 column is the like-for-like one.
-   The measured 39-48 TFLOPs is above the 3080's 29.8 TFLOPs FP32 peak and in
-   line with its 59.5 TFLOPs TF32 peak.
+   Measured 39-48 TFLOPs, above the 3080's 29.8 TFLOPs FP32 peak and in line
+   with its 59.5 TFLOPs TF32 peak.
 
-2. **The checksums are a cross-check, not decoration.** Both sides fill their
-   buffers with the same deterministic values
-   (`v[i] = ((i*37)%1000)/1024 - 0.5`), so the `sum` / `sum_dX` / `sum_dW`
-   counters printed by `benchcuda` can be compared with the checksums printed by
-   the Python scripts. They currently agree to 5-6 significant digits, which
-   validates the data path (layout, bias, batch slicing). Note these values are
-   exactly representable in TF32, so they cannot detect TF32-vs-FP32 on their
-   own — hence note 1.
+2. **The checksums are a cross-check, not decoration.** Both sides fill buffers
+   with the same deterministic values (`v[i] = ((i*37)%1000)/1024 - 0.5`), so
+   the `sum` / `sum_dX` / `sum_dW` counters printed by `benchcuda` line up with
+   the checksums printed by the Python scripts (5-6 significant digits for
+   matmul and layernorm, which validates layout, bias and batch slicing).
+   Those values are exactly representable in TF32, so they cannot detect
+   TF32-vs-FP32 — note 1 covers that separately.
 
-3. **LayerNorm's `sum|dX|`.** A layernorm input gradient is zero-mean per row,
-   so its plain sum cancels to rounding noise; the benchmark reports the sum of
+3. **Attention checksums are not a good equality test.** Its gradients are near
+   zero-mean, so a sum over 1.5M elements cancels: the kernel's `sum_dQKV`
+   differs from torch's by ~5% purely from bf16 rounding. The meaningful check
+   there is elementwise: against an fp32 SDPA reference the kernel agrees to
+   7e-3 / 3e-3 / 9e-3 (dQ/dK/dV, max relative), i.e. bf16 precision.
+
+4. **LayerNorm reports `sum|dX|`.** A layernorm input gradient is zero-mean per
+   row, so its plain sum cancels to rounding noise; the benchmark sums
    magnitudes instead.
-
-

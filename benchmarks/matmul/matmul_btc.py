@@ -20,6 +20,7 @@ import math
 
 import torch
 import torch.nn.functional as F
+from torch.profiler import ProfilerActivity, profile
 
 B, T, C = 4, 512, 768
 
@@ -45,6 +46,7 @@ def fill(*shape):
 
 
 def timeit(fn):
+    """Wall time per call, i.e. what a Python training loop actually sees."""
     for _ in range(warmup):
         fn()
     torch.cuda.synchronize()
@@ -58,13 +60,31 @@ def timeit(fn):
     return start.elapsed_time(end) / iters
 
 
+def kernel_time(fn, kernel_iters=100):
+    """GPU time per call, from CUPTI: removes the ~20 us Python/ATen dispatch.
+
+    This is the column to compare with the C++ benchmark, which brackets only
+    the kernel launches between two cudaEvents.
+    """
+    for _ in range(20):
+        fn()
+    torch.cuda.synchronize()
+    with profile(activities=[ProfilerActivity.CUDA]) as prof:
+        for _ in range(kernel_iters):
+            fn()
+        torch.cuda.synchronize()
+    total_us = sum(e.self_device_time_total for e in prof.key_averages())
+    return total_us / 1000.0 / kernel_iters
+
+
 def tflops(flops, ms):
     return flops / (ms * 1e-3) / 1e12
 
 
 def run_shapes(mode):
     print(f"\n--- {mode} ---")
-    print(f"{'shape':<28}{'fwd ms':>10}{'fwd TFLOPs':>13}{'bwd ms':>10}{'bwd TFLOPs':>13}")
+    print(f"{'shape':<24}{'fwd wall':>10}{'fwd gpu':>9}{'bwd wall':>10}{'bwd gpu':>9}"
+          f"{'fwd TFLOPs':>12}{'bwd TFLOPs':>12}")
 
     for cin, cout, name in SHAPES:
         x = fill(B, T, cin)
@@ -73,7 +93,9 @@ def run_shapes(mode):
         label = f"{name} ({cin}->{cout})"
 
         # forward: no autograd involved, so this is pure kernel time like the C++ side
-        fwd_ms = timeit(lambda: F.linear(x, w, b))
+        fwd_fn = lambda: F.linear(x, w, b)
+        fwd_ms = timeit(fwd_fn)
+        fwd_gpu = kernel_time(fwd_fn)
 
         # backward: build the graph once, then time repeated backward passes.
         # retain_graph keeps the graph alive; grads accumulate, exactly like the
@@ -81,7 +103,9 @@ def run_shapes(mode):
         wg = w.clone().requires_grad_(True)
         y = F.linear(x, wg, b)
         gout = fill(B, T, cout)
-        bwd_ms = timeit(lambda: y.backward(gout, retain_graph=True))
+        bwd_fn = lambda: y.backward(gout, retain_graph=True)
+        bwd_ms = timeit(bwd_fn)
+        bwd_gpu = kernel_time(bwd_fn)
 
         # checksum from one clean forward+backward, comparable to the C++ counters
         xc = x.clone().requires_grad_(True)
@@ -96,8 +120,8 @@ def run_shapes(mode):
         flops_bwd = 4.0 * B * T * cin * cout  # dX gemm + dW gemm
 
         print(
-            f"{label:<28}{fwd_ms:>10.4f}{tflops(flops_fwd, fwd_ms):>13.2f}"
-            f"{bwd_ms:>10.4f}{tflops(flops_bwd, bwd_ms):>13.2f}"
+            f"{label:<24}{fwd_ms:>10.4f}{fwd_gpu:>9.4f}{bwd_ms:>10.4f}{bwd_gpu:>9.4f}"
+            f"{tflops(flops_fwd, fwd_gpu):>12.2f}{tflops(flops_bwd, bwd_gpu):>12.2f}"
         )
         print(f"    checksums  sum={sum_y:.6e}  sum_dX={sum_dx:.6e}  sum_dW={sum_dw:.6e}")
 
@@ -118,8 +142,9 @@ def main():
         run_shapes(label)
 
     print(
-        "\nNote: the C++ benchmark reports sum / sum_dX / sum_dW as counters and runs in\n"
-        "      TF32, so compare its checksums against the TF32 block above."
+        "\nColumns: wall = loop time as a Python user sees it; gpu = CUPTI kernel time,\n"
+        "         which is what the C++ benchmark measures (it brackets only the launches).\n"
+        "Note: benchcuda runs in TF32, so compare its checksums against the TF32 block."
     )
 
 

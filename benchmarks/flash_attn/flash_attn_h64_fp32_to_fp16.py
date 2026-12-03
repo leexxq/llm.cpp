@@ -1,5 +1,6 @@
 import torch
 import torch.nn.functional as F
+from torch.profiler import ProfilerActivity, profile
 
 try:
     from torch.nn.attention import sdpa_kernel, SDPBackend
@@ -118,14 +119,23 @@ def benchmark(func, q, k, v, warmup=50, iters=200):
     total_ms = start.elapsed_time(end)
     avg_ms = total_ms / iters
 
-    return avg_ms, out
+    # GPU-only time (CUPTI). This is the number comparable to the C++ benchmark,
+    # which brackets only the kernel launches; avg_ms also contains the Python
+    # and ATen dispatch cost of every call.
+    with profile(activities=[ProfilerActivity.CUDA]) as prof:
+        for _ in range(100):
+            func(q, k, v)
+        torch.cuda.synchronize()
+    gpu_ms = sum(e.self_device_time_total for e in prof.key_averages()) / 1000.0 / 100
+
+    return avg_ms, out, gpu_ms
 
 
 # ============================================================
 # Benchmark
 # ============================================================
 
-time_ms, output = benchmark(
+time_ms, output, gpu_ms = benchmark(
     flash_attention_fp32_io,
     q_fp32,
     k_fp32,
@@ -137,7 +147,7 @@ time_ms, output = benchmark(
 print()
 print("========== Flash Attention ==========")
 print("FP32 input -> FP16 FlashAttention -> FP32 output")
-print(f"Average time: {time_ms:.4f} ms")
+print(f"Average time: {time_ms:.4f} ms   (GPU {gpu_ms:.4f} ms)")
 print("output dtype:", output.dtype)
 print("output shape:", output.shape)
 
@@ -181,7 +191,7 @@ def flash_attention_fp16(q, k, v):
             )
 
 
-time_fp16, _ = benchmark(
+time_fp16, _, gpu_fp16 = benchmark(
     flash_attention_fp16,
     q_fp16,
     k_fp16,
@@ -193,7 +203,7 @@ time_fp16, _ = benchmark(
 
 print()
 print("========== Pure FP16 Flash Attention ==========")
-print(f"Average time: {time_fp16:.4f} ms")
+print(f"Average time: {time_fp16:.4f} ms   (GPU {gpu_fp16:.4f} ms)")
 
 
 print()
