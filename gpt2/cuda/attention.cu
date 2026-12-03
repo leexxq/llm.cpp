@@ -121,7 +121,7 @@ namespace gpt2cuda{
 		assert(C3 % 3 == 0);
 		auto C = C3 / 3;
 		if(C/NH == 32){
-			kernel::AttentionForwardCUDA<AttentionType::Default,32>(outputs.data(),logsumexp.data(), inputs.data(), B, T, C3, NH,stream);
+			kernel::AttentionForwardCUDA<AttentionType::Causal,32>(outputs.data(),logsumexp.data(), inputs.data(), B, T, C3, NH,stream);
 		}else if(C/NH == 64){
 			kernel::AttentionForwardCUDA<AttentionType::Causal,64>(outputs.data(),logsumexp.data(), inputs.data(), B, T, C3, NH,stream);
 		}else
