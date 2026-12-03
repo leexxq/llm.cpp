@@ -51,6 +51,46 @@ sudo apt-get install libomp-dev
 ```
 
 
+## End-to-end training on CPU: llm.c vs llm.cpp
+
+Both programs train GPT-2 124M on `tiny_shakespeare` with the reference
+hyperparameters — **B = 4, T = 64, 41 steps (0-40)** — on the same machine,
+entirely on the CPU. The raw logs are [llm.c.log](llm.c.log) and
+[ours.log](ours.log).
+
+### Test machine
+
+| item | value |
+|---|---|
+| Machine | MacBook Air (Mac16,12) |
+| CPU | Apple M4, 10 cores (4 performance + 6 efficiency) |
+| Memory | 16 GB unified memory |
+| OS | macOS 15.5 (24F74), arm64 |
+| Toolchain | Apple clang 17.0.0, CMake 4.1.0, libomp 22.1.6 |
+| GPU | Apple M4 8-core GPU — not used; both runs are CPU-only |
+
+### Total training time
+
+The totals sum the per-step time printed by each program. Both timers cover
+batch loading, forward, backward and the optimizer update, and exclude
+validation, text generation and process start-up.
+
+| implementation | command | log | total (41 steps) | mean per step |
+|---|---|---|---|---|
+| llm.c `train_gpt2` | `./train_gpt2` | [llm.c.log](llm.c.log) | 77.69 s | 1895 ms |
+| **llm.cpp `traingpt2`** | **`./traingpt2 -b 4 -t 64 -i 40`** | [ours.log](ours.log) | **48.08 s** | **1173 ms** |
+
+**llm.cpp is 1.62x faster end-to-end: 48.08 s vs 77.69 s, 29.6 s less in
+total (1173 ms vs 1895 ms per step).** Excluding the first (warm-up) step, the
+totals are 46.87 s vs 75.18 s, still 1.60x.
+
+Both are optimized CPU builds: llm.c with its default `-O3 -ffast-math` +
+OpenMP build (llm.c `f1e2ace`), and llm.cpp with CMake `Release`
+(`-O3 -DNDEBUG -march=native -ffast-math`), Eigen and OpenMP. Both also start
+from the same initialization — the first validation loss is 5.325528 for
+llm.c and 5.325415 for llm.cpp.
+
+
 ## Tests
 ```bash
 cd build

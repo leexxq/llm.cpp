@@ -1,0 +1,96 @@
+---------------[1m[38;2;000;128;000m[GPT-2][0m---------------
+---------------------------------
+[38;2;000;000;255mmax_seq_len[0m: 1024
+[38;2;000;000;255mvocab_size[0m: 50257
+[38;2;000;000;255mpadded_vocab_size[0m: 50304
+[38;2;000;000;255mnum_layers[0m: 12
+[38;2;000;000;255mnum_heads[0m: 12
+[38;2;000;000;255mchannels[0m: 768
+---------------------------------
+from file: "data/tinyshakespeare/tiny_shakespeare_train.bin" , load tokens: 305260
+from file: "data/tinyshakespeare/tiny_shakespeare_train.bin" , load tokens: 305260
+from file: "data/tinyshakespeare/tiny_shakespeare_val.bin" , load tokens: 32768
+from file: "data/tinyshakespeare/tiny_shakespeare_val.bin" , load tokens: 32768
+train dataset num_batches: 1192
+val dataset num_batches: 128
+---------------[1m[38;2;000;128;000m[Train...][0m---------------
+from file: "data/tinyshakespeare/tiny_shakespeare_val.bin" , load tokens: 32768
+val loss 5.325415
+Generating:
+---
+finally in the book's development, it "becomes something of an international hub of transgressive education, translators, advocates."
+
+Confirming those sentiments, this book will work very well as a book for those born after 1980. It is a global enterprise, examining how sexuality breaks down in academics forward
+step 0, mean loss:5.0760307, duration:1209ms, forward duration:466ms, backward duration:609ms , update duration:115ms
+step 1, mean loss:4.700214, duration:1157ms, forward duration:463ms, backward duration:624ms , update duration:59ms
+step 2, mean loss:4.2615066, duration:1131ms, forward duration:467ms, backward duration:600ms , update duration:55ms
+step 3, mean loss:4.2323422, duration:1137ms, forward duration:468ms, backward duration:605ms , update duration:55ms
+step 4, mean loss:4.0922756, duration:1134ms, forward duration:464ms, backward duration:603ms , update duration:56ms
+step 5, mean loss:4.2721033, duration:1125ms, forward duration:463ms, backward duration:595ms , update duration:59ms
+step 6, mean loss:3.9996293, duration:1140ms, forward duration:466ms, backward duration:603ms , update duration:62ms
+step 7, mean loss:3.9583466, duration:1137ms, forward duration:463ms, backward duration:605ms , update duration:59ms
+step 8, mean loss:4.569453, duration:1135ms, forward duration:459ms, backward duration:604ms , update duration:63ms
+step 9, mean loss:4.0921826, duration:1142ms, forward duration:468ms, backward duration:605ms , update duration:60ms
+from file: "data/tinyshakespeare/tiny_shakespeare_val.bin" , load tokens: 32768
+val loss 4.361453
+step 10, mean loss:3.6338556, duration:1143ms, forward duration:464ms, backward duration:610ms , update duration:60ms
+step 11, mean loss:3.9129095, duration:1199ms, forward duration:472ms, backward duration:657ms , update duration:59ms
+step 12, mean loss:4.48229, duration:1164ms, forward duration:473ms, backward duration:618ms , update duration:61ms
+step 13, mean loss:4.7139106, duration:1149ms, forward duration:465ms, backward duration:614ms , update duration:60ms
+step 14, mean loss:3.8481984, duration:1154ms, forward duration:474ms, backward duration:610ms , update duration:61ms
+step 15, mean loss:5.22223, duration:1159ms, forward duration:470ms, backward duration:618ms , update duration:62ms
+step 16, mean loss:4.225322, duration:1160ms, forward duration:475ms, backward duration:617ms , update duration:59ms
+step 17, mean loss:4.5436735, duration:1154ms, forward duration:468ms, backward duration:614ms , update duration:62ms
+step 18, mean loss:3.95285, duration:1154ms, forward duration:467ms, backward duration:617ms , update duration:61ms
+step 19, mean loss:4.6395555, duration:1160ms, forward duration:475ms, backward duration:614ms , update duration:62ms
+from file: "data/tinyshakespeare/tiny_shakespeare_val.bin" , load tokens: 32768
+val loss 4.2776012
+Generating:
+---
+Say he shall find him a slave!
+
+<|endoftext|>VERILEUS:
+I am not used to slave!
+
+<|endoftext|>WARDESS SHOWER:
+My master's partner hath announced 'barbarial school,' whence comes thine' success.
+
+<|endoftext|>VARIOUS OF RICHARD II:
+My
+step 20, mean loss:4.162711, duration:1174ms, forward duration:472ms, backward duration:626ms , update duration:63ms
+step 21, mean loss:4.138264, duration:1190ms, forward duration:480ms, backward duration:637ms , update duration:63ms
+step 22, mean loss:4.2973757, duration:1179ms, forward duration:474ms, backward duration:631ms , update duration:65ms
+step 23, mean loss:3.860639, duration:1185ms, forward duration:477ms, backward duration:635ms , update duration:63ms
+step 24, mean loss:4.2237926, duration:1172ms, forward duration:475ms, backward duration:624ms , update duration:64ms
+step 25, mean loss:3.925774, duration:1183ms, forward duration:480ms, backward duration:632ms , update duration:62ms
+step 26, mean loss:3.445673, duration:1179ms, forward duration:475ms, backward duration:632ms , update duration:64ms
+step 27, mean loss:4.0539994, duration:1181ms, forward duration:483ms, backward duration:627ms , update duration:63ms
+step 28, mean loss:3.752033, duration:1192ms, forward duration:489ms, backward duration:631ms , update duration:63ms
+step 29, mean loss:3.9992247, duration:1189ms, forward duration:480ms, backward duration:636ms , update duration:64ms
+from file: "data/tinyshakespeare/tiny_shakespeare_val.bin" , load tokens: 32768
+val loss 4.267521
+step 30, mean loss:3.7918463, duration:1247ms, forward duration:525ms, backward duration:645ms , update duration:65ms
+step 31, mean loss:4.5299797, duration:1194ms, forward duration:483ms, backward duration:635ms , update duration:66ms
+step 32, mean loss:3.5677779, duration:1197ms, forward duration:488ms, backward duration:636ms , update duration:64ms
+step 33, mean loss:4.0203304, duration:1186ms, forward duration:484ms, backward duration:630ms , update duration:63ms
+step 34, mean loss:4.211117, duration:1185ms, forward duration:481ms, backward duration:630ms , update duration:65ms
+step 35, mean loss:3.9747221, duration:1193ms, forward duration:480ms, backward duration:639ms , update duration:65ms
+step 36, mean loss:4.324183, duration:1186ms, forward duration:477ms, backward duration:636ms , update duration:64ms
+step 37, mean loss:3.5883715, duration:1191ms, forward duration:482ms, backward duration:636ms , update duration:64ms
+step 38, mean loss:3.5164952, duration:1188ms, forward duration:481ms, backward duration:634ms , update duration:64ms
+step 39, mean loss:4.175308, duration:1200ms, forward duration:477ms, backward duration:649ms , update duration:65ms
+from file: "data/tinyshakespeare/tiny_shakespeare_val.bin" , load tokens: 32768
+val loss 4.2007065
+Generating:
+---
+OMEBBETT:
+My Lord does your highness bend against me and cross against me.
+
+<|endoftext|>LUCIO:
+My Lord God did your subject eat my chaff in this, besides be Harry's borne to my side.
+
+<|endoftext|>RONIO:
+Dost thou cord me in?
+
+
+step 40, mean loss:3.8392289, duration:1247ms, forward duration:499ms, backward duration:671ms , update duration:66ms
