@@ -116,9 +116,13 @@ FILES=(
     "hellaswag_val.bin"
 )
 
-# Parallel workers can't report back through variables, so record failures on disk
-FAIL_DIR=$(mktemp -d)
-trap 'rm -rf "$FAIL_DIR"' EXIT
+# Parallel workers can't report back through variables, so they talk through files:
+# one marker per failed file, plus a log that holds curl's own message.
+WORK_DIR=$(mktemp -d)
+FAIL_DIR="$WORK_DIR/failed"
+LOG_DIR="$WORK_DIR/logs"
+mkdir -p "$FAIL_DIR" "$LOG_DIR"
+trap 'rm -rf "$WORK_DIR"' EXIT
 
 # Function to download files to the appropriate directory
 download_file() {
@@ -141,21 +145,36 @@ download_file() {
         proxy_args=(--proxy "$PROXY_URL")
     fi
 
+    # Two things keep the output readable when several of these run at once:
+    #   1. -sS. Progress meters are drawn with bare '\r', and N of them on one
+    #      terminal overwrite each other character by character. -S keeps the
+    #      error text that plain -s would swallow.
+    #   2. curl's stderr goes to a per-file log instead of the terminal. curl
+    #      writes its message in several small pieces, so parallel failures would
+    #      interleave letter by letter. Each log is echoed in one piece below.
+    local started_at=$SECONDS
+    local err_log="$LOG_DIR/${FILE_NAME}.log"
     echo "Downloading $FILE_NAME ..."
-    if curl -f -L \
+    if curl -sS -f -L \
             --retry 3 --retry-delay 2 \
             --connect-timeout 30 \
             "${proxy_args[@]}" \
-            -o "$FILE_PATH" "$FILE_URL"; then
-        echo "Downloaded $FILE_NAME to $FILE_PATH"
+            -o "$FILE_PATH" "$FILE_URL" 2>"$err_log"; then
+        local size_mb
+        size_mb=$(awk -v b="$(wc -c < "$FILE_PATH")" 'BEGIN { printf "%.1f", b / 1048576 }')
+        echo "Downloaded $FILE_NAME (${size_mb} MB, $((SECONDS - started_at))s) to $FILE_PATH"
+        # curl only writes here on a retry/warning; print it as one block
+        [[ -s "$err_log" ]] && cat "$err_log"
+        rm -f "$err_log"
     else
         local status=$?
-        echo "error: failed to download $FILE_NAME (curl exit code $status)" >&2
-        if [[ -n "${PROXY_URL:-}" ]]; then
-            echo "       request went through proxy $PROXY_URL -- check it is running and can reach huggingface.co" >&2
-        fi
-        rm -f "$FILE_PATH" # never leave a truncated / HTML error page behind
-        : > "$FAIL_DIR/${FILE_NAME}.failed"
+        rm -f "$FILE_PATH" # never leave a truncated file / HTML error page behind
+        {
+            echo "    curl exit code $status"
+            [[ -s "$err_log" ]] && sed 's/^/    /' "$err_log"
+        } > "$FAIL_DIR/${FILE_NAME}.failed"
+        rm -f "$err_log"
+        echo "error: failed to download $FILE_NAME" >&2
         return "$status"
     fi
 }
@@ -191,13 +210,24 @@ run_in_parallel() {
 # Run the download commands in parallel in batches of 6
 run_in_parallel 6 "${download_commands[@]}"
 
-if [[ -n "$(ls -A "$FAIL_DIR")" ]]; then
+# Report failures from a single process, so parallel workers cannot interleave.
+failed_markers=()
+for marker in "$FAIL_DIR"/*.failed; do
+    [[ -e "$marker" ]] || continue
+    failed_markers+=("$marker")
+done
+
+if [[ ${#failed_markers[@]} -gt 0 ]]; then
     echo >&2
     echo "Some files could not be downloaded:" >&2
-    for marker in "$FAIL_DIR"/*.failed; do
-        [[ -e "$marker" ]] || continue
+    for marker in "${failed_markers[@]}"; do
         echo "  - $(basename "$marker" .failed)" >&2
+        cat "$marker" >&2
     done
+    if [[ -n "${PROXY_URL:-}" ]]; then
+        echo >&2
+        echo "These requests used proxy $PROXY_URL -- check that it is running and can reach huggingface.co." >&2
+    fi
     exit 1
 fi
 
